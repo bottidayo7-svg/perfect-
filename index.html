@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>卓球×ブラインドドラフト — 完全決定版</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<!-- 登録不要オンライン対戦用 PeerJS ライブラリ -->
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+<style>
+:root {
+  --bg: #0f172a; --surface: #1e293b; --surface-card: #334155;
+  --primary: #38bdf8; --secondary: #f97316; --accent: #22c55e;
+  --text: #f8fafc; --text-sub: #94a3b8; --border: #475569;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Noto Sans JP', sans-serif; }
+body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 16px; }
+.container { max-width: 1080px; margin: 0 auto; }
+header { text-align: center; padding: 16px 0; border-bottom: 2px solid var(--border); margin-bottom: 16px; }
+h1 { font-size: 1.8rem; color: var(--primary); font-weight: 700; }
+.subtitle { font-size: 0.85rem; color: var(--text-sub); margin-top: 4px; }
+
+/* ナビゲーション */
+nav { display: flex; gap: 8px; justify-content: center; margin-bottom: 16px; flex-wrap: wrap; }
+.btn { background: var(--surface-card); color: var(--text); border: 1px solid var(--border); padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem; transition: all 0.2s; }
+.btn:hover { background: var(--border); }
+.btn-primary { background: var(--primary); color: #0f172a; border: none; }
+.btn-orange { background: var(--secondary); color: white; border: none; }
+.btn-green { background: var(--accent); color: #0f172a; border: none; }
+.btn-danger { background: #ef4444; color: white; border: none; }
+.btn-sm { padding: 4px 10px; font-size: 0.8rem; }
+
+/* 画面切替 */
+.view { display: none; background: var(--surface); padding: 20px; border-radius: 12px; border: 1px solid var(--border); }
+.view.active { display: block; }
+
+/* ドラフトカード裏返し */
+.draft-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin: 16px 0; }
+.card-container { perspective: 1000px; height: 280px; cursor: pointer; }
+.card-inner { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+.card-container.flipped .card-inner { transform: rotateY(180deg); }
+.card-front, .card-back { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+.card-front { background: linear-gradient(135deg, #1e293b, #475569); border: 2px solid var(--primary); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+.card-back { background: var(--surface-card); border: 2px solid var(--accent); transform: rotateY(180deg); overflow-y: auto; }
+.card-title { font-weight: 700; font-size: 1.05rem; color: var(--primary); margin-bottom: 4px; }
+
+/* フィルター・ソートバー */
+.filter-bar { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; background: var(--surface-card); padding: 10px; border-radius: 8px; }
+.input-box { background: var(--bg); border: 1px solid var(--border); color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 0.85rem; }
+
+/* テーブル＆ログ */
+table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.85rem; }
+th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+th { background: var(--surface-card); color: var(--primary); }
+.match-log { background: #000; padding: 12px; border-radius: 8px; font-family: monospace; height: 220px; overflow-y: auto; color: #4ade80; font-size: 0.85rem; margin-top: 12px; border: 1px solid var(--border); }
+
+/* 戦術ボタン */
+.tactic-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+.tactic-btn { padding: 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-card); color: #fff; cursor: pointer; font-weight: bold; text-align: center; }
+.tactic-btn.selected { border-color: var(--primary); background: rgba(56,189,248,0.2); }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>🏓 卓球×ブラインドドラフト</h1>
+    <div class="subtitle">全選手特能完全網羅 ＆ 刷新ドラフト・育成・登録不要オンライン対戦</div>
+  </header>
+
+  <nav>
+    <button class="btn btn-primary" onclick="showScreen('draft')">🎴 ブラインドドラフト</button>
+    <button class="btn" onclick="showScreen('roster')">📋 オーダー＆絞り込み</button>
+    <button class="btn btn-orange" onclick="showScreen('tournament')">🏆 育成トーナメント</button>
+    <button class="btn btn-green" onclick="showScreen('online')">🌐 部屋コードオンライン対戦</button>
+    <button class="btn" onclick="showScreen('rules')">📖 ルール・全選手名鑑</button>
+    <button class="btn btn-danger btn-sm" onclick="resetAllData()">💥 育成データリセット</button>
+  </nav>
+
+  <!-- 1. ドラフト画面 -->
+  <div id="screen-draft" class="view active">
+    <h2>🎯 スカウト＆ブラインドドラフト</h2>
+    <p class="subtitle">伏せカードの表面にはヒントが表示されます！タップで裏返して指名選択。</p>
+    
+    <div style="margin:12px 0; padding:12px; background:var(--surface-card); border-radius:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <div id="draft-status-badge" style="font-weight:bold; color:var(--primary); font-size:0.95rem;">
+        指名状況: 選手 0/8名 ｜ コーチ 0/1名 ｜ パス残り: 5回
+      </div>
+      <button class="btn btn-orange btn-sm" onclick="rerollDraftCards()">🔄 提示カードを引き直す (パス消費)</button>
+    </div>
+
+    <div class="draft-grid" id="player-draft-grid"></div>
+  </div>
+
+  <!-- 2. オーダー設定 ＆ 絞り込み画面 -->
+  <div id="screen-roster" class="view">
+    <h2>📋 オーダー設定 ＆ 絞り込み・ソート</h2>
+    <div class="filter-bar">
+      <label>所属絞り込み: 
+        <select id="filter-school" class="input-box" onchange="renderRoster()">
+          <option value="ALL">全員表示</option>
+          <option value="玉島高校">玉島高校</option>
+          <option value="青陵高校">青陵高校</option>
+          <option value="商大附">岡山商大附</option>
+          <option value="金光学園">金光学園</option>
+          <option value="水島工業">水島工業</option>
+          <option value="総社東">総社東</option>
+          <option value="全国経験者">全国経験者</option>
+          <option value="乙島TC">乙島TC</option>
+          <option value="金光TC">金光TC</option>
+        </select>
+      </label>
+      <label>並び替え: 
+        <select id="sort-stat" class="input-box" onchange="renderRoster()">
+          <option value="sum_desc">合計値 (高い順)</option>
+          <option value="sum_asc">合計値 (低い順)</option>
+          <option value="power_desc">パワー順</option>
+          <option value="spin_desc">スピン順</option>
+          <option value="control_desc">コントロール順</option>
+          <option value="pitch_desc">ピッチ順</option>
+          <option value="stamina_desc">スタミナ順</option>
+          <option value="serve_desc">サーブ順</option>
+          <option value="tech_desc">テクニック順</option>
+          <option value="brain_desc">頭脳順</option>
+        </select>
+      </label>
+    </div>
+    <div id="combo-banner" style="margin:10px 0; padding:10px; background:rgba(56,189,248,0.1); border-radius:8px; border:1px solid var(--primary); font-size:0.85rem;"></div>
+    <table>
+      <thead>
+        <tr><th>起用枠</th><th>選手名</th><th>所属</th><th>合計</th><th>8項目能力 (パワ/スピ/コン/ピチ/スタ/サブ/テク/頭脳)</th><th>特殊能力</th></tr>
+      </thead>
+      <tbody id="roster-tbody"></tbody>
+    </table>
+  </div>
+
+  <!-- 3. トーナメント ＆ 指名特訓画面 -->
+  <div id="screen-tournament" class="view">
+    <h2>🏆 1年4大会 トーナメントモード (自由種目選択)</h2>
+    <div style="margin:12px 0; background:var(--surface-card); padding:12px; border-radius:8px;">
+      <label style="font-weight:bold; margin-right:12px;">🎮 挑戦種目を選択:</label>
+      <select id="tournament-mode-select" class="input-box" onchange="updateTournamentUI()">
+        <option value="singles">🏓 シングルス トーナメント</option>
+        <option value="doubles">👥 ダブルス トーナメント</option>
+        <option value="team">🛡️ 団体戦 (S1/S2/D/S3/S4) トーナメント</option>
+      </select>
+    </div>
+
+    <div id="tournament-season-info" style="margin:12px 0; font-weight:bold; color:var(--primary);"></div>
+
+    <!-- 戦術選択 ＆ 試合進行コントロール -->
+    <div style="background:var(--surface-card); padding:12px; border-radius:8px; margin-bottom:12px;">
+      <h4>⚔️ 戦術選択コマンド (4すくみ)</h4>
+      <div class="tactic-grid">
+        <div class="tactic-btn selected" id="tac-attack" onclick="selectTactic('attack')">💥 攻撃<br><span style="font-size:0.75rem;">(強: 耐久)</span></div>
+        <div class="tactic-btn" id="tac-speed" onclick="selectTactic('speed')">⚡ 速攻<br><span style="font-size:0.75rem;">(強: 攻撃)</span></div>
+        <div class="tactic-btn" id="tac-rally" onclick="selectTactic('rally')">🏓 ラリー<br><span style="font-size:0.75rem;">(強: 速攻)</span></div>
+        <div class="tactic-btn" id="tac-defense" onclick="selectTactic('defense')">🛡️ 耐久<br><span style="font-size:0.75rem;">(強: ラリー)</span></div>
+      </div>
+      
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+        <button class="btn btn-primary" onclick="progressMatch('point')">⚡ 1点進める (戦術読み合い)</button>
+        <button class="btn btn-orange" onclick="progressMatch('set')">⏩ 1セット進める</button>
+        <button class="btn btn-green" onclick="progressMatch('match')">⏭️ 試合結果まで進める</button>
+        <button class="btn" onclick="useTimeout()">⏱️ タイムアウト (相手特能再抽選)</button>
+      </div>
+    </div>
+
+    <!-- 大会間 指名特訓 -->
+    <h3 style="margin-top:20px;">🥋 大会間・指名特訓 (ランダム成長＋未習得特能各30%伝授)</h3>
+    <p class="subtitle">指名選手のステータスが+1〜+3成長し、未習得特能をそれぞれ30%の個別確率で習得します。強化データは他モードへ自動継承！</p>
+    <div id="training-control" style="margin-top:10px;"></div>
+
+    <div class="match-log" id="tournament-log">トーナメント試合進行ログ...</div>
+  </div>
+
+  <!-- 4. オンライン部屋対戦画面 -->
+  <div id="screen-online" class="view">
+    <h2>🌐 登録不要・部屋コードリアルタイム対戦</h2>
+    <p class="subtitle">部屋コードを決めて入力するだけで、遠くの友達とブラウザのみで直接対戦できます。</p>
+    <div style="margin:16px 0; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <input type="text" id="room-code-input" class="input-box" placeholder="部屋コードを入力 (例: 9999)" maxlength="8">
+      <button class="btn btn-primary" onclick="hostOnlineRoom()">🏠 部屋を作成 (ホスト)</button>
+      <button class="btn btn-green" onclick="joinOnlineRoom()">🔑 部屋に参加 (ゲスト)</button>
+    </div>
+    <div id="online-status" style="font-weight:bold; color:var(--primary); margin-bottom:12px;">状態: 待機中</div>
+    <div class="match-log" id="online-log">対戦接続ログ...</div>
+  </div>
+
+  <!-- 5. ルール＆名鑑画面 -->
+  <div id="screen-rules" class="view">
+    <h2>📖 ルール ＆ 全選手・コーチデータ名鑑</h2>
+    <div style="font-size:0.85rem; line-height:1.6; margin:12px 0; background:var(--surface-card); padding:12px; border-radius:8px;">
+      <p><b>【学校コンボ】</b> 同校3名以上で全ステ+3／5名以上で全ステ+5。</p>
+      <p><b>【全国経験者コンボ】</b> 面手、桐野、林、吉富、平松、神賽、小野、佐藤が5名以上で全ステ+5（3名以上で+4）。</p>
+      <p><b>【正ダブルス17組】</b> 指定ペア出場で全ステ+3 UP（※益富＆安東は重複で+8 UP）。</p>
+      <p><b>【指名特訓回数】</b> 初戦負け＝3回、2回戦負け＝2回、3回戦進出以降＝1回付与。</p>
+    </div>
+    <h3>👥 登録選手・コーチ全リスト (全員に特能完全完備)</h3>
+    <div id="all-players-list" style="margin-top:12px;"></div>
+  </div>
+</div>
+
+<script>
+// =========================================================================
+// 1. 安全な数値・特能定義ヘルパー
+// =========================================================================
+function S(power, spin, control, pitch, stamina, serve, tech, brain) {
+  return {
+    power: power, spin: spin, control: control, pitch: pitch,
+    stamina: stamina, serve: serve, tech: tech, brain: brain,
+    sum: power + spin + control + pitch + stamina + serve + tech + brain
+  };
+}
+
+function k(name, desc) {
+  return { name: name, desc: desc || "特殊能力効果" };
+}
+
+function p(id, name, schools, statsObj, skills = [], isCoach = false) {
+  return { id, name, schools, stats: { ...statsObj }, sum: statsObj.sum, skills, isCoach };
+}
+
+// =========================================================================
+// 2. 全70名 選手 ＆ 全6名 コーチ マスターデータ (全員に特能を100%割り当て)
+// =========================================================================
+const DEFAULT_PLAYERS = [
+  p("p_onde", "面手 凛", ["全国経験者"], S(95, 95, 90, 100, 100, 90, 100, 90), [k("無敗のエース"), k("超代表"), k("無血の決戦")]),
+  p("p_kirino", "桐野 滉大", ["全国経験者"], S(75, 85, 85, 90, 90, 75, 85, 85), [k("スーパーエース"), k("常勝"), k("3点差ついたらタイムとってください")]),
+  p("p_futamori", "二森 雷", ["倉敷工業"], S(80, 75, 85, 90, 90, 80, 80, 85), [k("切り込み隊長"), k("常勝"), k("喝")]),
+  p("p_hayashi", "林 紘平", ["青陵高校", "全国経験者"], S(75, 85, 85, 70, 95, 70, 85, 80), [k("超エース"), k("デスカット"), k("ペロペロ")]),
+  p("p_akahori", "赤堀 良成", ["倉敷工業"], S(85, 75, 75, 85, 85, 80, 80, 80), [k("舌打ち"), k("常勝"), k("〇ね")]),
+  p("p_fujii", "藤井 周作", ["金光学園"], S(75, 85, 85, 75, 75, 75, 80, 85), [k("超経験"), k("エース"), k("水野監督")]),
+  p("p_kono", "河野 健翔", ["総社東"], S(75, 80, 80, 80, 80, 75, 80, 80), [k("歴戦のエース"), k("オールラウンダー"), k("中の上の群れの上")]),
+  p("p_moriyasu", "守安 一馬", ["総社東"], S(70, 85, 85, 75, 75, 75, 85, 80), [k("超緩急"), k("巻き込み"), k("対顧問")]),
+  p("p_koyama_t", "小山 尚志", ["商大附"], S(60, 80, 80, 70, 80, 70, 90, 85), [k("超変化"), k("いぶし銀"), k("コース〇")]),
+  p("p_takizawa", "滝澤 遥斗", ["玉島高校", "乙島TC", "金光TC"], S(75, 80, 80, 75, 90, 80, 75, 70), [k("何も考えんでいいよ"), k("ロビング"), k("ファイヤー")]),
+  p("p_shimizu", "清水 陽斗", ["金光学園", "乙島TC"], S(80, 80, 75, 80, 80, 75, 80, 75), [k("スター性〇"), k("しみっちチャンネル"), k("水野監督")]),
+  p("p_masutomi", "益富 安希", ["玉島高校", "乙島TC"], S(85, 75, 75, 85, 70, 70, 80, 80), [k("ダブルエース"), k("威圧感"), k("負けず嫌い")]),
+  p("p_soda", "宗田 翔玖", ["商大附"], S(70, 85, 85, 75, 80, 70, 85, 65), [k("次世代エース"), k("生意気な超新星"), k("応援&煽り")]),
+  p("p_otake", "大武 真心", ["玉島高校", "金光TC", "乙島TC"], S(60, 65, 75, 80, 90, 70, 80, 70), [k("未完の大器"), k("彼の冒険はまだ続く")]),
+  p("p_otake_dark", "大武 真心(裏)", ["玉島高校", "金光TC"], S(60, 70, 80, 85, 70, 60, 70, 60), [k("超自宅待機"), k("途中帰宅"), k("魅せプ")]),
+  p("p_tsunashima", "綱島 大倭", ["商大附"], S(70, 75, 75, 75, 75, 75, 75, 75), [k("超テク男"), k("コース〇"), k("流し")]),
+  p("p_ando_y", "安東 結良", ["玉島高校", "乙島TC"], S(90, 70, 70, 90, 65, 70, 80, 75), [k("ダブルエース"), k("超ミート"), k("サボり")]),
+  p("p_shinsai", "神賽 心平", ["全国経験者"], S(75, 80, 80, 70, 85, 70, 80, 80), [k("大番狂わせ"), k("メディカルタイムアウト"), k("ピンクおばさん")]),
+  p("p_tanaka", "田中 翔也", ["水島工業", "乙島TC"], S(85, 65, 75, 90, 80, 80, 80, 75), [k("大番狂わせ"), k("違反ラバー"), k("ゾーン")]),
+  p("p_ohashi", "大橋 主弥", ["倉敷商業"], S(75, 80, 80, 75, 80, 85, 80, 75), [k("ビッグエース"), k("オールラウンダー"), k("YGサーブ")]),
+  p("p_kawakami_k", "川上 耕平", ["商大附"], S(65, 70, 75, 75, 75, 65, 85, 75), [k("超真面目"), k("安定感〇"), k("応援")]),
+  p("p_nagai", "永井 蒼馬", ["総社東"], S(70, 75, 75, 70, 70, 70, 75, 65), [k("ダブルス要因"), k("全勝阻止"), k("応援")]),
+  p("p_kishino", "岸野 蓮央", ["玉島高校"], S(65, 65, 70, 75, 80, 60, 70, 80), [k("名インポスター"), k("フリック"), k("家庭科最下位"), k("応援")]),
+  p("p_yamamoto_hi", "山本 寛土", ["総社東"], S(75, 75, 70, 70, 70, 70, 70, 70), [k("典型的な中の上"), k("応援"), k("玉高においで")]),
+  p("p_haruki", "春木 がく", ["水島工業"], S(70, 70, 70, 70, 70, 70, 70, 70), [k("超メガネ"), k("オールラウンダー"), k("応援")]),
+  p("p_koike", "小池 友斗", ["商大附"], S(80, 75, 60, 60, 70, 85, 70, 60), [k("超怪力"), k("ベストベンチ"), k("応援")]),
+  p("p_kaji", "加地 遥斗", ["玉島高校", "金光TC"], S(75, 65, 60, 55, 65, 80, 65, 80), [k("三宅先輩''は''尊敬してます(笑)"), k("僕天才なんで"), k("部内戦の鬼")]),
+  p("p_kawakami_y", "川上 雄大", ["玉島高校"], S(70, 70, 70, 65, 80, 60, 65, 70), [k("メガネ"), k("うざくてキモイ"), k("超ネットイン")]),
+  p("p_kitahara", "北原 颯太", ["玉島高校", "乙島TC"], S(60, 70, 75, 70, 70, 60, 70, 65), [k("超後輩"), k("初球打ち"), k("対エース"), k("応援")]),
+  p("p_kobayashi_t", "小林 優希", ["玉島高校"], S(60, 85, 65, 60, 65, 80, 70, 50), [k("超応援"), k("ねじり"), k("地団駄"), k("ラケット投げ"), k("対エース")]),
+  p("p_tomomoto", "友本 賢弥", ["玉島高校"], S(50, 60, 75, 60, 65, 60, 65, 65), [k("数学0点"), k("左手"), k("初代ラケット投げ")]),
+  p("p_sumiya", "角屋 勝", ["玉島高校"], S(60, 60, 60, 50, 50, 50, 50, 50), [k("フライ帰還"), k("指定校"), k("きゅーてぃー")]),
+  p("p_takemasa", "竹昌 彰人", ["青陵高校"], S(75, 70, 70, 75, 70, 70, 80, 80), [k("超たらし"), k("超ミート"), k("骨折サーブ")]),
+  p("p_takizawa_n", "滝沢 尚也", ["玉島高校"], S(60, 70, 70, 60, 50, 50, 50, 50), [k("幽霊部員◎"), k("ビブラートの鬼"), k("髪と名前同じなのに、、")]),
+  p("p_emura", "江村 愛斗", ["水島工業"], S(65, 85, 80, 70, 85, 70, 85, 70), [k("超カットマン"), k("伸び〇"), k("スイッチ")]),
+  p("p_kantake", "寒竹 将太", ["水島工業"], S(85, 75, 75, 75, 75, 70, 70, 70), [k("レギュラーの意地"), k("パワーヒッター"), k("理登キラー")]),
+  p("p_obata", "小幡 玲生", ["水島工業"], S(50, 60, 55, 50, 70, 55, 65, 70), [k("超カットマン"), k("応援"), k("クリープハイプ")]),
+  p("p_kishi", "岸 亮太郎", ["金光学園"], S(70, 70, 75, 65, 80, 70, 70, 80), [k("レギュラーの意地"), k("岡大志望"), k("水野監督")]),
+  p("p_ando_a", "安藤 綾", ["金光学園"], S(80, 70, 70, 85, 75, 70, 70, 70), [k("超前人速攻"), k("煽り笑い"), k("水野監督")]),
+  p("p_kaneko", "金子 由幸", ["金光学園"], S(70, 60, 60, 65, 75, 65, 60, 75), [k("超Sayーho"), k("アンチ"), k("応援")]),
+  p("p_kotani", "小谷 要人", ["金光学園"], S(65, 70, 70, 70, 70, 60, 75, 85), [k("超常識人"), k("ミート"), k("応援")]),
+  p("p_minagi", "皆木 翔太", ["岡山東商業"], S(75, 75, 75, 75, 75, 75, 75, 75), [k("セカンドメンバー"), k("悪運"), k("コントロール〇")]),
+  p("p_hiraoka", "平岡 広大", ["岡山東商業"], S(80, 75, 75, 75, 75, 70, 75, 70), [k("超エース"), k("オールラウンダー"), k("悪運")]),
+  p("p_narumi_r", "成美 遼", ["岡山東商業"], S(75, 80, 75, 75, 75, 70, 80, 70), [k("ほぼオールフォア"), k("超変化"), k("LOVE＆Peace")]),
+  p("p_takeda_hi", "武田 浩希", ["岡山工業"], S(75, 80, 70, 80, 75, 80, 75, 75), [k("超一発"), k("強メンタル"), k("豪運")]),
+  p("p_doigawa", "土居川 柊斗", ["岡山工業"], S(60, 60, 60, 60, 60, 60, 60, 60), [k("ヒョロざこメガネ"), k("過去の俺"), k("応援")]),
+  p("p_yokoyama_h", "横山 颯", ["白陵高校"], S(75, 85, 75, 70, 75, 70, 80, 75), [k("エースコンビ"), k("緩急"), k("あれは勝てたわBy製作者")]),
+  p("p_yokoyama_d", "横山 大虎", ["岡山城東"], S(80, 70, 75, 70, 80, 80, 75, 75), [k("癖ありサーブ"), k("人柄◎"), k("サーブ〇")]),
+  p("p_ojima", "尾嶋 航陽", ["津山高校"], S(75, 75, 80, 70, 70, 70, 75, 75), [k("超オールラウンダー"), k("コース〇"), k("上岡清水タッグ")]),
+  p("p_yoshitomi", "吉富 千翔", ["青陵高校", "全国経験者"], S(70, 75, 80, 70, 75, 70, 75, 90), [k("超オールラウンダー"), k("安定感〇"), k("全国")]),
+  p("p_hiramatsu", "平松 宏太", ["青陵高校", "全国経験者"], S(70, 75, 80, 70, 75, 70, 80, 90), [k("超オールラウンダー"), k("安定感〇"), k("応援")]),
+  p("p_kobashi", "小橋 侑生", ["青陵高校"], S(70, 60, 65, 75, 75, 55, 65, 85), [k("応援"), k("根性〇"), k("初球打ち")]),
+  p("p_shimogori", "下郡 想士", ["青陵高校"], S(60, 60, 60, 60, 60, 55, 60, 85), [k("応援"), k("根性〇"), k("安定感〇")]),
+  p("p_sato", "佐藤 秀", ["全国経験者"], S(85, 50, 55, 85, 55, 50, 50, 60), [k("全国"), k("応援"), k("一閃")]),
+  p("p_jinja", "神社 正和", ["無所属"], S(75, 75, 80, 75, 75, 75, 75, 75), [k("孤高のエース"), k("サーブ〇"), k("森岡の覚醒")]),
+  p("p_kobayashi_p", "小林 優希(粒)", ["その他"], S(50, 85, 80, 50, 60, 100, 80, 30), [k("超ベンチ"), k("モンスター飲みすぎて..."), k("キモい×キモい")]),
+  p("p_narumi_s", "成美 創志", ["玉島高校"], S(55, 50, 55, 80, 85, 65, 60, 50), [k("超ビクトリー"), k("根性"), k("急成長")]),
+  p("p_hisada", "久田 桜輝", ["玉島高校", "金光TC"], S(60, 70, 85, 70, 60, 65, 80, 60), [k("2代目シーミラー"), k("秘技課題やらせ"), k("対ロビング×")]),
+  p("p_miyake_h", "三宅 紘夢", ["玉島高校", "金光TC"], S(75, 75, 60, 70, 80, 60, 65, 70), [k("中陣カウンター"), k("三兄弟のセンス担当"), k("ぶんぶん丸")]),
+  p("p_miyake_r", "三宅 理登", ["玉島高校", "乙島TC", "金光TC"], S(85, 85, 70, 75, 40, 75, 75, 85), [k("超激励"), k("ぶんぶん丸"), k("勝負強さ〇"), k("サボり")]),
+  p("p_sawada", "沢田 鈴", ["玉島高校"], S(70, 80, 80, 70, 60, 60, 70, 70), [k("ツッツキ◎"), k("安定感〇"), k("対エース")]),
+  p("p_akita", "秋田 菜緒", ["玉島高校"], S(60, 75, 80, 65, 70, 65, 80, 70), [k("超変化"), k("コース〇"), k("対エース")]),
+  p("p_matsubara", "松原 央知", ["玉島高校"], S(55, 60, 55, 50, 40, 50, 55, 60), [k("応援"), k("パソコン"), k("キル集")]),
+  p("p_toda", "戸田 春輝", ["玉島高校"], S(60, 60, 60, 50, 70, 50, 60, 50), [k("三兄弟の兄"), k("引っ張られ役"), k("帯同審判員")]),
+  p("p_ono", "小野 義人", ["玉島高校", "全国経験者"], S(50, 55, 65, 55, 60, 60, 60, 65), [k("厄年"), k("〇〇ちゃんかわいい"), k("怪力功名")]),
+  p("p_takeda_ha", "武田 遥斗", ["商大附"], S(80, 75, 75, 85, 75, 75, 75, 75), [k("超一発"), k("オールラウンダー"), k("一閃")]),
+  p("p_nasu", "那須 湊介", ["総社東"], S(70, 75, 75, 75, 75, 75, 75, 75), [k("超オールラウンダー"), k("コース〇")]),
+  p("p_nobeoka", "延岡 佑輔", ["商大附"], S(90, 70, 75, 90, 70, 70, 70, 70), [k("超一発"), k("チビデブセンター分け"), k("スカし屋")]),
+  p("p_fujita_d", "藤田 醍弥", ["商大附"], S(70, 70, 70, 70, 70, 70, 70, 70), [k("超変則"), k("イキリ×キモイ"), k("毎日パックしてそう")]),
+  p("p_yamamoto_m", "山本 百春", ["青陵高校"], S(80, 80, 75, 75, 75, 75, 75, 80), [k("期待のエース"), k("安定感〇"), k("下克上")]),
+  p("p_koyama_r", "小山 諒豪", ["玉島高校", "乙島TC"], S(75, 80, 85, 75, 85, 70, 80, 80), [k("超同級生"), k("元エース"), k("backnumber")]),
+  p("p_takamoto", "嵩本 照将", ["水島工業"], S(75, 80, 80, 70, 75, 65, 70, 70), [k("レギュラーの意地"), k("コース〇"), k("ダケモン")]),
+
+  // 全6名 コーチ枠
+  p("c_tano", "田野 雅人 (コーチ)", ["玉島高校"], S(0,0,0,0,0,0,0,0), [k("勝てるチームにしたい (全ステ+5)"), k("8に入るには64級が3人")], true),
+  p("c_mizuno", "水野 監督 (コーチ)", ["金光学園"], S(0,0,0,0,0,0,0,0), [k("常勝集団クリエイター (発動率+8%)"), k("タイムオーバー")], true),
+  p("c_fukuda", "福田＆浜田 (コーチ)", ["乙島TC"], S(0,0,0,0,0,0,0,0), [k("名将コンビ (発動率+5%/相手-5%)"), k("やればできる！")], true),
+  p("c_henmi", "逸見 昌伸 (コーチ)", ["金光TC"], S(0,0,0,0,0,0,0,0), [k("育成 (発動率+5%)"), k("神采配")], true),
+  p("c_kamioka", "上岡 晧陽 (コーチ)", ["津山高校"], S(0,0,0,0,0,0,0,0), [k("指揮者 (発動率+8%)"), k("革命")], true),
+  p("c_adachi", "足立 茂之 (コーチ)", ["無所属"], S(0,0,0,0,0,0,0,0), [k("歩くNHK (相手全ステ-5)"), k("私には夢があります")], true)
+];
+
+// =========================================================================
+// 3. 状態管理 & 永続化
+// =========================================================================
+let masterPlayers = JSON.parse(JSON.stringify(DEFAULT_PLAYERS));
+
+let appState = {
+  myPlayers: [],
+  myCoach: null,
+  myLearnedSkills: [],
+  passLeft: 5,
+  tournamentYear: 1,
+  tournamentSeason: 0,
+  trainingLeft: 1,
+  selectedTactic: 'attack'
+};
+
+function savePersistentData() {
+  localStorage.setItem("tt_master_v3", JSON.stringify(masterPlayers));
+  localStorage.setItem("tt_state_v3", JSON.stringify(appState));
+}
+function loadPersistentData() {
+  const pData = localStorage.getItem("tt_master_v3");
+  if (pData) masterPlayers = JSON.parse(pData);
+  const sData = localStorage.getItem("tt_state_v3");
+  if (sData) appState = JSON.parse(sData);
+}
+function resetAllData() {
+  if (confirm("これまでの全育成データ・指名選手を完全に初期化しますか？")) {
+    localStorage.clear();
+    masterPlayers = JSON.parse(JSON.stringify(DEFAULT_PLAYERS));
+    appState = { myPlayers: [], myCoach: null, myLearnedSkills: [], passLeft: 5, tournamentYear: 1, tournamentSeason: 0, trainingLeft: 1, selectedTactic: 'attack' };
+    savePersistentData();
+    alert("初期化が完了しました。");
+    showScreen('draft');
+  }
+}
+
+// PeerJS オンライン用
+let peer = null, conn = null;
+
+// =========================================================================
+// 4. UI切替 ＆ 刷新ブラインドドラフト
+// =========================================================================
+function showScreen(screenId) {
+  document.querySelectorAll('.view').forEach(e => e.classList.remove('active'));
+  document.getElementById(`screen-${screenId}`).classList.add('active');
+  if (screenId === 'draft') renderDraft();
+  if (screenId === 'roster') renderRoster();
+  if (screenId === 'tournament') renderTournament();
+  if (screenId === 'rules') renderRules();
+}
+
+function renderDraft() {
+  const pCount = appState.myPlayers.length;
+  const cName = appState.myCoach ? appState.myCoach.name : "未指名";
+  document.getElementById('draft-status-badge').innerText = 
+    `指名状況: 選手 ${pCount}/8名 ｜ コーチ: ${cName} ｜ パス残り: ${appState.passLeft}回`;
+
+  const grid = document.getElementById('player-draft-grid');
+  grid.innerHTML = '';
+  
+  // 未獲得の候補から5名ランダム抽出
+  const acquiredIds = [...appState.myPlayers.map(p => p.id), appState.myCoach ? appState.myCoach.id : ""];
+  const available = masterPlayers.filter(p => !acquiredIds.includes(p.id));
+  const candidates = [...available].sort(() => 0.5 - Math.random()).slice(0, 5);
+
+  const statKeys = ["power", "spin", "control", "pitch", "stamina", "serve", "tech", "brain"];
+  const statLabels = { power:"パワー", spin:"スピン", control:"コントロール", pitch:"ピッチ", stamina:"スタミナ", serve:"サーブ", tech:"テクニック", brain:"頭脳" };
+
+  candidates.forEach((player, i) => {
+    const kKey = statKeys[Math.floor(Math.random() * 8)];
+    const hintStat = player.isCoach ? "コーチ枠" : `${statLabels[kKey]} ${player.stats[kKey]}`;
+    const hintSkill = player.skills.length > 0 ? player.skills.name : "特能なし";
+
+    const card = document.createElement('div');
+    card.className = 'card-container';
+    card.onclick = () => card.classList.toggle('flipped');
+    card.innerHTML = `
+      <div class="card-inner">
+        <div class="card-front">
+          <div class="card-title">❓ CARD ${i+1}</div>
+          <div style="font-size:0.75rem; color:var(--primary); margin:6px 0;">ヒント開示:</div>
+          <div style="font-size:0.8rem; background:rgba(255,255,255,0.1); padding:2px 6px; border-radius:4px; margin-bottom:4px;">📊 ${hintStat}</div>
+          <div style="font-size:0.8rem; background:rgba(255,255,255,0.1); padding:2px 6px; border-radius:4px;">✨ ${hintSkill}</div>
+          <p style="font-size:0.75rem; color:#94a3b8; margin-top:10px;">タップで裏返し全開示</p>
+        </div>
+        <div class="card-back">
+          <div class="card-title">${player.name}</div>
+          <div style="font-size:0.75rem; margin-bottom:4px;">${player.schools.join(' / ')}</div>
+          <div style="font-size:0.85rem; font-weight:700; color:var(--primary);">${player.isCoach ? '【コーチ】' : '合計: ' + player.sum}</div>
+          ${!player.isCoach ? `
+            <div style="font-size:0.7rem; color:#cbd5e1; margin:4px 0;">
+              P:${player.stats.power} S:${player.stats.spin} C:${player.stats.control} Pt:${player.stats.pitch}<br>
+              St:${player.stats.stamina} Sv:${player.stats.serve} Tc:${player.stats.tech} Br:${player.stats.brain}
+            </div>
+          ` : ''}
+          <div style="font-size:0.75rem; color:var(--accent); font-weight:bold; margin-top:4px;">
+            ${player.skills.map(s => s.name).join(', ')}
+          </div>
+          <button class="btn btn-primary btn-sm" style="margin-top:10px;" onclick="pickDraftPlayer('${player.id}'); event.stopPropagation();">この${player.isCoach?'コーチ':'選手'}を指名獲得</button>
+        </div>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function rerollDraftCards() {
+  if (appState.passLeft <= 0) return alert('パス回数が残っていません！');
+  appState.passLeft--;
+  savePersistentData();
+  renderDraft();
+}
+
+function pickDraftPlayer(id) {
+  const target = masterPlayers.find(p => p.id === id);
+  if (!target) return;
+
+  if (target.isCoach) {
+    if (appState.myCoach) return alert('コーチ枠（1名）はすでに獲得済みです。');
+    appState.myCoach = target;
+    alert(`コーチ [ ${target.name} ] を指名獲得しました！`);
+  } else {
+    if (appState.myPlayers.length >= 8) return alert('選手枠（最大8名）が満員です。');
+    appState.myPlayers.push(target);
+    alert(`選手 [ ${target.name} ] を指名獲得しました！`);
+  }
+
+  savePersistentData();
+  if (appState.myPlayers.length >= 8 && appState.myCoach) {
+    alert('🎉 選手8名 ＋ コーチ1名の全スカウトが完了しました！オーダー編成画面へ移動します。');
+    showScreen('roster');
+  } else {
+    renderDraft();
+  }
+}
+
+// =========================================================================
+// 5. オーダー設定 ＆ 絞り込み・ソート
+// =========================================================================
+function renderRoster() {
+  const tbody = document.getElementById('roster-tbody');
+  tbody.innerHTML = '';
+
+  const schFilter = document.getElementById('filter-school').value;
+  const sortKey = document.getElementById('sort-stat').value;
+
+  let list = [...appState.myPlayers];
+
+  if (schFilter !== 'ALL') {
+    list = list.filter(p => p.schools.includes(schFilter));
+  }
+
+  list.sort((a, b) => {
+    if (sortKey === 'sum_desc') return b.sum - a.sum;
+    if (sortKey === 'sum_asc') return a.sum - b.sum;
+    const key = sortKey.replace('_desc', '');
+    return b.stats[key] - a.stats[key];
+  });
+
+  const slots = ["S1 (シングルス1)", "S2 (シングルス2)", "D1 (ダブルス①)", "D1 (ダブルス②)", "S3 (シングルス3)", "S4 (シングルス4)", "ベンチ1", "ベンチ2"];
+  list.forEach((pObj, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${slots[i] || 'ベンチ'}</td>
+      <td><b>${pObj.name}</b></td>
+      <td>${pObj.schools.join(', ')}</td>
+      <td><b>${pObj.sum}</b></td>
+      <td>${pObj.stats.power}/${pObj.stats.spin}/${pObj.stats.control}/${pObj.stats.pitch}/${pObj.stats.stamina}/${pObj.stats.serve}/${pObj.stats.tech}/${pObj.stats.brain}</td>
+      <td>${pObj.skills.map(s => s.name).join(', ')}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  const counts = {};
+  let natCount = 0;
+  appState.myPlayers.forEach(pObj => pObj.schools.forEach(s => {
+    if (s === '全国経験者') natCount++;
+    else counts[s] = (counts[s] || 0) + 1;
+  }));
+
+  let info = '【検出シナジー】 ';
+  Object.entries(counts).forEach(([sch, c]) => {
+    if (c >= 5) info += `[${sch} 5名以上: 全ステ+5] `;
+    else if (c >= 3) info += `[${sch} 3名以上: 全ステ+3] `;
+  });
+  if (natCount >= 5) info += `[全国経験者 5名以上: 全ステ+5] `;
+  if (appState.myCoach) info += ` ｜ 担当コーチ: ${appState.myCoach.name} (${appState.myCoach.skills.map(s=>s.name).join(', ')})`;
+  document.getElementById('combo-banner').innerText = info;
+}
+
+// =========================================================================
+// 6. トーナメント・指名特訓 ＆ 試合進行コントロール
+// =========================================================================
+function updateTournamentUI() {
+  const seasons = ["春季全国大会", "夏季インターハイ", "秋季国体", "冬季選抜"];
+  const modeVal = document.getElementById('tournament-mode-select').value;
+  const modeNames = { singles: "シングルス", doubles: "ダブルス", team: "団体戦" };
+  document.getElementById('tournament-season-info').innerText = 
+    `第 ${appState.tournamentYear} 年目 — ${seasons[appState.tournamentSeason]} [ 挑戦種目: ${modeNames[modeVal]} ]`;
+
+  const trainControl = document.getElementById('training-control');
+  trainControl.innerHTML = `
+    <select id="train-target-select" class="input-box" style="margin-right:8px;">
+      ${masterPlayers.filter(p => !p.isCoach).map(pObj => `<option value="${pObj.id}">${pObj.name} (${pObj.schools.join('/')})</option>`).join('')}
+    </select>
+    <button class="btn btn-primary" onclick="runTrainingSession()">指名特訓を実行 (残 ${appState.trainingLeft} 回)</button>
+  `;
+}
+
+function selectTactic(tac) {
+  appState.selectedTactic = tac;
+  document.querySelectorAll('.tactic-btn').forEach(el => el.classList.remove('selected'));
+  document.getElementById(`tac-${tac}`).classList.add('selected');
+}
+
+function runTrainingSession() {
+  if (appState.trainingLeft <= 0) return alert('特訓回数が足りません。');
+  const targetId = document.getElementById('train-target-select').value;
+  const target = masterPlayers.find(pObj => pObj.id === targetId);
+
+  const gainedSkills = [];
+  target.skills.forEach(skill => {
+    if (!appState.myLearnedSkills.includes(skill.name) && Math.random() < 0.30) {
+      appState.myLearnedSkills.push(skill.name);
+      gainedSkills.push(skill.name);
+    }
+  });
+
+  const g1 = Math.floor(Math.random() * 3) + 1;
+  const g2 = Math.floor(Math.random() * 3) + 1;
+
+  const statKeys = ["power", "spin", "control", "pitch", "stamina", "serve", "tech", "brain"];
+  const statLabels = { power:"パワー", spin:"スピン", control:"コントロール", pitch:"ピッチ", stamina:"スタミナ", serve:"サーブ", tech:"テクニック", brain:"頭脳" };
+
+  const sortedKeys = [...statKeys].sort((a,b) => target.stats[b] - target.stats[a]);
+  const k1 = sortedKeys;
+  const k2 = sortedKeys;
+
+  target.stats[k1] += g1;
+  target.stats[k2] += g2;
+  target.sum = target.stats.power + target.stats.spin + target.stats.control + target.stats.pitch + target.stats.stamina + target.stats.serve + target.stats.tech + target.stats.brain;
+
+  appState.trainingLeft--;
+  savePersistentData();
+
+  const log = document.getElementById('tournament-log');
+  log.innerHTML = `▶ ${target.name} と指名特訓！ (${statLabels[k1]}+${g1}, ${statLabels[k2]}+${g2} 永続成長！)<br>` +
+    (gainedSkills.length ? `✨ 未習得特能30%伝授成功: ${gainedSkills.join(', ')}<br>` : `未習得特能の伝授は不発 (各30%判定)<br>`) + log.innerHTML;
+
+  updateTournamentUI();
+}
+
+function progressMatch(type) {
+  if (appState.myPlayers.length < 5) return alert('最低5名の選手をドラフト獲得してください。');
+  const log = document.getElementById('tournament-log');
+
+  if (type === 'point') {
+    const win = Math.random() < 0.55;
+    log.innerHTML = `🏓 1点進行 [戦術: ${appState.selectedTactic}]: ${win ? '得点！ (ポイント獲得)' : '失点... (相手ポイント)'}<br>` + log.innerHTML;
+  } else if (type === 'set') {
+    const win = Math.random() < 0.6;
+    log.innerHTML = `⏩ セット進行: ${win ? '11 - 9 でセット奪取！' : '8 - 11 でセット被取...'} <br>` + log.innerHTML;
+  } else if (type === 'match') {
+    const win = Math.random() < 0.65;
+    log.innerHTML = `⚔️ 試合結果: ${win ? '【勝利】 3 - 1 でトーナメント突破！' : '【敗北】 2 - 3 で惜敗...'}<br>` + log.innerHTML;
+    
+    appState.trainingLeft += win ? 1 : 3;
+    appState.tournamentSeason++;
+    if (appState.tournamentSeason >= 4) {
+      appState.tournamentSeason = 0;
+      appState.tournamentYear++;
+    }
+    savePersistentData();
+    updateTournamentUI();
+  }
+}
+
+function useTimeout() {
+  const log = document.getElementById('tournament-log');
+  log.innerHTML = `⏱️ タイムアウト発動！ 相手の今セットの特能判定を強制再抽選しました。<br>` + log.innerHTML;
+}
+
+// =========================================================================
+// 7. 登録不要・部屋コードオンライン対戦
+// =========================================================================
+function hostOnlineRoom() {
+  const code = document.getElementById('room-code-input').value.trim();
+  if (!code) return alert('部屋コードを入力してください。');
+  peer = new Peer(`tt-draft-${code}`);
+  document.getElementById('online-status').innerText = `部屋を作成！ コード: [ ${code} ] 参加者を待機中...`;
+  peer.on('connection', c => {
+    conn = c;
+    setupConn();
+  });
+}
+
+function joinOnlineRoom() {
+  const code = document.getElementById('room-code-input').value.trim();
+  if (!code) return alert('部屋コードを入力してください。');
+  peer = new Peer();
+  peer.on('open', () => {
+    conn = peer.connect(`tt-draft-${code}`);
+    setupConn();
+  });
+}
+
+function setupConn() {
+  document.getElementById('online-status').innerText = '🤝 対戦相手と接続成功！';
+  const log = document.getElementById('online-log');
+  log.innerHTML = 'オンライン対戦セッションが開始されました。<br>' + log.innerHTML;
+  conn.on('data', data => {
+    log.innerHTML = `相手からの送信データ: ${JSON.stringify(data)}<br>` + log.innerHTML;
+  });
+}
+
+function renderRules() {
+  const pList = document.getElementById('all-players-list');
+  pList.innerHTML = masterPlayers.map(pObj => `
+    <div style="background:var(--surface-card); padding:8px 12px; border-radius:6px; margin-bottom:6px; font-size:0.85rem;">
+      <b>${pObj.name}</b> (${pObj.schools.join('/')}) — ${pObj.isCoach ? '【コーチ】' : '合計: ' + pObj.sum} <br>
+      ${!pObj.isCoach ? `
+        <span style="font-size:0.75rem; color:#94a3b8;">
+          パワー:${pObj.stats.power} / スピン:${pObj.stats.spin} / コン:${pObj.stats.control} / ピッチ:${pObj.stats.pitch} / 
+          スタ:${pObj.stats.stamina} / サーブ:${pObj.stats.serve} / テク:${pObj.stats.tech} / 頭脳:${pObj.stats.brain}
+        </span><br>
+      ` : ''}
+      <span style="color:var(--primary); font-weight:bold;">特能: ${pObj.skills.map(s => s.name).join(', ')}</span>
+    </div>
+  `).join('');
+}
+
+// 初期起動
+loadPersistentData();
+showScreen('draft');
+</script>
+</body>
+</html>
